@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Pillbox Smart Monitor</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root { --bg-color: #0f172a; --card-bg: #1e293b; --text-main: #f8fafc; --accent-primary: #38bdf8; --success: #22c55e; --danger: #ef4444; --warning: #f59e0b; }
+        body { background: var(--bg-color); color: var(--text-main); padding: 40px 20px; font-family: 'Inter', system-ui, sans-serif; }
+        .main-container { max-width: 900px; margin: auto; }
+        .time-hero { background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); border: 1px solid rgba(255,255,255,0.1); border-radius: 24px; padding: 30px; margin-bottom: 30px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.3); }
+        .clock-large { font-size: 5rem; font-weight: 800; color: var(--accent-primary); text-shadow: 0 0 20px rgba(56, 189, 248, 0.4); }
+        .card { background: var(--card-bg); border-radius: 20px; border: 1px solid rgba(255,255,255,0.05); transition: all 0.3s ease; height: 100%; }
+        .status-label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1.5px; color: #94a3b8; }
+        .status-value { font-size: 2.2rem; font-weight: 700; margin-top: 10px; }
+        .alarm-active { background: rgba(239, 68, 68, 0.15) !important; border: 1px solid var(--danger) !important; animation: pulse-red 1.5s infinite; }
+        @keyframes pulse-red { 0% { box-shadow: 0 0 0 0px rgba(239, 68, 68, 0.4); } 70% { box-shadow: 0 0 0 20px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0px rgba(239, 68, 68, 0); } }
+        .history-item { background: rgba(255,255,255,0.03); border-radius: 12px; padding: 12px 20px; margin-bottom: 10px; border-left: 4px solid var(--success); }
+        .text-green { color: var(--success); }
+        .text-red { color: var(--danger); }
+        .text-orange { color: var(--warning); }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <div class="time-hero">
+            <h5 class="status-label">System Internal Time</h5>
+            <div id="current-time" class="clock-large">--:--:--</div>
+            <div class="mt-2">
+                <span class="badge rounded-pill px-3 py-2" style="background: rgba(56, 189, 248, 0.2); color: var(--accent-primary);">
+                    Target Dose: <span id="target-time">--:--</span>
+                </span>
+            </div>
+        </div>
+        
+        <div class="row g-4 mb-4">
+            <div class="col-md-4 text-center">
+                <div class="card p-4">
+                    <div class="status-label">Lid Sensor</div>
+                    <div id="lid" class="status-value">--</div>
+                </div>
+            </div>
+            <div class="col-md-4 text-center">
+                <div class="card p-4">
+                    <div class="status-label">Today's Intake</div>
+                    <div id="dose" class="status-value">--</div>
+                </div>
+            </div>
+            <div class="col-md-4 text-center">
+                <div id="alarm-card" class="card p-4">
+                    <div class="status-label">Alert System</div>
+                    <div id="alarm" class="status-value">--</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card p-4">
+            <h6 class="status-label mb-3">Dose History Logs</h6>
+            <div id="history"></div>
+        </div>
+    </div>
+
+    <script>
+        async function updateDashboard() {
+            try {
+                const response = await fetch('http://127.0.0.1:5000/data');
+                const data = await response.json();
+
+                document.getElementById('current-time').innerText = data.currentTime;
+                document.getElementById('target-time').innerText = data.targetTime;
+
+                const lidEl = document.getElementById('lid');
+                lidEl.innerText = data.lid;
+                lidEl.className = `status-value ${data.lid === 'CLOSED' ? 'text-green' : 'text-red'}`;
+                
+                const doseEl = document.getElementById('dose');
+                doseEl.innerText = data.dose === 'DONE' ? 'TAKEN' : 'PENDING';
+                doseEl.className = `status-value ${data.dose === 'DONE' ? 'text-green' : 'text-orange'}`;
+                
+                const alarmEl = document.getElementById('alarm');
+                const alarmCard = document.getElementById('alarm-card');
+                alarmEl.innerText = data.alarm;
+                if(data.alarm === 'ACTIVE') {
+                    alarmCard.classList.add('alarm-active');
+                    alarmEl.className = 'status-value text-red';
+                } else {
+                    alarmCard.classList.remove('alarm-active');
+                    alarmEl.className = 'status-value text-green';
+                }
+
+                // Render History from Python shared_state
+                const historyContainer = document.getElementById('history');
+                if (data.history.length === 0) {
+                    historyContainer.innerHTML = `<div class="text-muted text-center p-3">Waiting for data...</div>`;
+                } else {
+                    historyContainer.innerHTML = data.history.map(t => 
+                        `<div class="history-item d-flex justify-content-between align-items-center">
+                            <span><b>Dose Confirmed</b></span>
+                            <span class="badge bg-success">${t}</span>
+                        </div>`
+                    ).join('');
+                }
+
+            } catch (err) {
+                console.error("Connection failed");
+            }
+        }
+        setInterval(updateDashboard, 1000);
+    </script>
+</body>
+</html>
